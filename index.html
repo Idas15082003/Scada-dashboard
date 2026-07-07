@@ -5,17 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Furnace & Evaporator SCADA Dashboard</title>
     
-    <!-- High-Tech Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
-    
-    <!-- Chart.js for Live Data Visualization -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 
     <style>
         :root {
-            --bg-color: #020617; /* Deep Slate */
+            --bg-color: #020617;
             --panel-bg: rgba(30, 41, 59, 0.6);
             --panel-border: rgba(255, 255, 255, 0.08);
             --text-main: #e2e8f0;
@@ -38,374 +36,93 @@
             padding: 20px;
         }
 
-        /* Top Bar & Status Styles */
-        .top-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--panel-border);
-            padding-bottom: 15px;
-            margin-bottom: 25px;
-        }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--panel-border); padding-bottom: 15px; margin-bottom: 25px; }
+        h1 { color: var(--accent-blue); text-align: center; margin: 0; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; text-shadow: 0 0 10px rgba(56, 189, 248, 0.3); }
+        .system-status { display: flex; align-items: center; gap: 12px; font-family: 'Roboto Mono', monospace; font-size: 14px; font-weight: 700; color: var(--text-muted); letter-spacing: 1px; }
+        .status-dot { width: 12px; height: 12px; border-radius: 50%; background-color: var(--text-muted); box-shadow: 0 0 10px var(--text-muted); transition: all 0.3s; }
+        .clock { font-family: 'Roboto Mono', monospace; font-size: 20px; font-weight: 700; color: var(--text-main); letter-spacing: 1px; text-shadow: 0 0 10px rgba(255, 255, 255, 0.2); }
 
-        h1 {
-            color: var(--accent-blue);
-            text-align: center;
-            margin: 0;
-            font-weight: 700;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            text-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
-        }
-
-        .system-status {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-family: 'Roboto Mono', monospace;
-            font-size: 14px;
-            font-weight: 700;
-            color: var(--motor-green);
-            letter-spacing: 1px;
-        }
-
-        .status-dot {
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background-color: var(--motor-green);
-            box-shadow: 0 0 10px var(--motor-green);
-            animation: pulse-green 2s infinite;
-        }
-
-        @keyframes pulse-green {
-            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-            70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-        }
-
-        .clock {
-            font-family: 'Roboto Mono', monospace;
-            font-size: 20px;
-            font-weight: 700;
-            color: var(--text-main);
-            letter-spacing: 1px;
-            text-shadow: 0 0 10px rgba(255, 255, 255, 0.2);
-        }
-
-        .grid-container {
-            display: grid;
-            grid-template-columns: 1fr 2fr;
-            gap: 25px;
-            max-width: 1400px;
-            margin: 0 auto;
-        }
-
-        .panel {
-            background-color: var(--panel-bg);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border-radius: 12px;
-            padding: 20px;
-            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-            border: 1px solid var(--panel-border);
-            margin-bottom: 25px;
-        }
-
-        .panel-title {
-            color: var(--text-muted);
-            font-size: 13px;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            margin-bottom: 20px;
-            border-bottom: 1px solid var(--panel-border);
-            padding-bottom: 8px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-weight: 600;
-        }
+        .grid-container { display: grid; grid-template-columns: 1fr 2fr; gap: 25px; max-width: 1400px; margin: 0 auto; }
+        .panel { background-color: var(--panel-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 12px; padding: 20px; box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3); border: 1px solid var(--panel-border); margin-bottom: 25px; }
+        .panel-title { color: var(--text-muted); font-size: 13px; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 20px; border-bottom: 1px solid var(--panel-border); padding-bottom: 8px; font-weight: 600; }
         
-        .control-group {
-            margin-bottom: 18px;
-            padding: 15px;
-            background-color: rgba(2, 6, 23, 0.5);
-            border-radius: 8px;
-            border-left: 4px solid var(--accent-blue);
-            transition: transform 0.2s;
-        }
+        .control-group { margin-bottom: 18px; padding: 15px; background-color: rgba(2, 6, 23, 0.5); border-radius: 8px; border-left: 4px solid var(--accent-blue); transition: transform 0.2s; }
         .control-group:hover { transform: translateX(2px); }
         .furnace-group { border-left-color: var(--furnace-red); }
         .preheater-group { border-left-color: var(--preheater-orange); }
         .evaporator-group { border-left-color: var(--evaporator-blue); }
         .motor-group { border-left-color: var(--motor-green); }
 
-        .control-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 12px;
-        }
-        .header-right {
-            display: flex;
-            align-items: center;
-            gap: 15px;
-        }
+        .control-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .header-right { display: flex; align-items: center; gap: 15px; }
+        .zone-title { font-weight: 600; color: #f8fafc; font-size: 14px; letter-spacing: 0.5px; }
         
-        .zone-title {
-            font-weight: 600;
-            color: #f8fafc;
-            font-size: 14px;
-            letter-spacing: 0.5px;
-        }
-        
-        /* Monospace for all numbers */
-        .live-temp-display, .temp-value, .gas-value, label span, .gas-unit, #console {
-            font-family: 'Roboto Mono', monospace;
-        }
+        .live-temp-display, .temp-value, .gas-value, label span, .gas-unit, #console { font-family: 'Roboto Mono', monospace; }
+        .live-temp-display { background: rgba(0,0,0,0.4); padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); font-size: 15px; color: var(--accent-blue); }
 
-        .live-temp-display {
-            background: rgba(0,0,0,0.4);
-            padding: 4px 10px;
-            border-radius: 6px;
-            border: 1px solid rgba(255,255,255,0.1);
-            font-size: 15px;
-            color: var(--accent-blue);
-        }
-
-        /* Neon Pulse Animation for LEDs */
-        @keyframes pulse-red {
-            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
-            70% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
-        }
-
-        .status-indicator {
-            height: 12px;
-            width: 12px;
-            border-radius: 50%;
-            background-color: #334155;
-            transition: background-color 0.3s ease;
-        }
-        .status-indicator.active {
-            background-color: var(--furnace-red);
-            animation: pulse-red 2s infinite;
-        }
-
-        /* Styled Range Sliders */
-        input[type=range] {
-            -webkit-appearance: none;
-            width: 100%;
-            background: transparent;
-            margin-top: 10px;
-        }
-        input[type=range]::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            height: 16px;
-            width: 16px;
-            border-radius: 50%;
-            background: #ffffff;
-            cursor: pointer;
-            margin-top: -6px;
-            box-shadow: 0 0 10px rgba(255,255,255,0.5);
-        }
-        input[type=range]::-webkit-slider-runnable-track {
-            width: 100%;
-            height: 4px;
-            cursor: pointer;
-            background: #334155;
-            border-radius: 2px;
-        }
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; margin-top: 10px; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%; background: #ffffff; cursor: pointer; margin-top: -6px; box-shadow: 0 0 10px rgba(255,255,255,0.5); }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: #334155; border-radius: 2px; }
         
         label { font-size: 13px; color: var(--text-muted); }
+        .chart-container { position: relative; height: 250px; width: 100%; }
 
-        /* Editable Input Fields */
-        .clickable-val {
-            cursor: pointer;
-            border-bottom: 1px dashed rgba(255, 255, 255, 0.4);
-            transition: color 0.2s, border-color 0.2s;
-            padding: 0 2px;
-        }
-        .clickable-val:hover {
-            color: #fff;
-            border-bottom-color: #fff;
-        }
-        
-        .editable-input {
-            background: #0f172a;
-            border: 1px solid var(--accent-blue);
-            color: #fff;
-            font-family: 'Roboto Mono', monospace;
-            width: 50px;
-            padding: 2px 4px;
-            border-radius: 4px;
-            text-align: center;
-            font-size: 13px;
-            outline: none;
-            box-shadow: 0 0 5px rgba(56, 189, 248, 0.5);
-        }
-
-        /* Chart Container */
-        .chart-container {
-            position: relative;
-            height: 250px;
-            width: 100%;
-        }
-
-        /* Circular Observation Sensors */
-        .telemetry-grid.obs-grid {
-            display: flex;
-            justify-content: space-around;
-            flex-wrap: wrap;
-            gap: 15px;
-        }
-        .temp-card.obs-card {
-            border-radius: 50%;
-            width: 90px;
-            height: 90px;
-            background: linear-gradient(145deg, #1e293b, #0f172a);
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            border: 1px solid rgba(255,255,255,0.05);
-            box-shadow:  5px 5px 15px rgba(0,0,0,0.5), 
-                        -5px -5px 15px rgba(255,255,255,0.02);
-            position: relative;
-        }
-        .sensor-name {
-            font-size: 10px;
-            color: var(--text-muted);
-            margin-bottom: 2px;
-            text-transform: uppercase;
-        }
-        .temp-value {
-            font-size: 18px;
-            color: #f8fafc;
-            margin: 2px 0;
-            text-shadow: 0 0 5px rgba(255,255,255,0.2);
-        }
+        .telemetry-grid.obs-grid { display: flex; justify-content: space-around; flex-wrap: wrap; gap: 15px; }
+        .temp-card.obs-card { border-radius: 50%; width: 90px; height: 90px; background: linear-gradient(145deg, #1e293b, #0f172a); display: flex; flex-direction: column; justify-content: center; align-items: center; border: 1px solid rgba(255,255,255,0.05); box-shadow: 5px 5px 15px rgba(0,0,0,0.5), -5px -5px 15px rgba(255,255,255,0.02); }
+        .sensor-name { font-size: 10px; color: var(--text-muted); margin-bottom: 2px; text-transform: uppercase; }
+        .temp-value { font-size: 18px; color: #f8fafc; margin: 2px 0; }
         .unit { font-size: 10px; color: var(--text-muted); }
 
-        /* Gas Output Widget */
-        .gas-widget {
-            background: rgba(15, 23, 42, 0.7);
-            border: 1px solid var(--accent-blue);
-            border-radius: 8px;
-            padding: 20px;
-            text-align: center;
-            box-shadow: inset 0 0 20px rgba(56, 189, 248, 0.05), 0 0 15px rgba(56, 189, 248, 0.2);
-        }
-        .gas-value {
-            font-size: 42px;
-            color: var(--accent-blue);
-            text-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
-        }
+        .gas-widget { background: rgba(15, 23, 42, 0.7); border: 1px solid var(--accent-blue); border-radius: 8px; padding: 20px; text-align: center; }
+        .gas-value { font-size: 42px; color: var(--accent-blue); text-shadow: 0 0 15px rgba(56, 189, 248, 0.4); }
 
-        #console {
-            height: 120px;
-            background: rgba(0,0,0,0.5);
-            color: var(--motor-green);
-            padding: 12px;
-            font-size: 12px;
-            overflow-y: auto;
-            border-radius: 6px;
-            border: 1px solid var(--panel-border);
-        }
-
-        /* Download Button & Select */
-        .download-btn {
-            background: linear-gradient(135deg, #38bdf8, #0284c7);
-            color: #fff;
-            border: none;
-            padding: 6px 15px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-weight: 600;
-            font-size: 11px;
-            text-transform: uppercase;
-            transition: all 0.2s;
-            box-shadow: 0 2px 10px rgba(2, 132, 199, 0.4);
-        }
-        .download-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(2, 132, 199, 0.6); }
-        .download-btn:active { transform: translateY(1px); }
+        #console { height: 120px; background: rgba(0,0,0,0.5); color: var(--motor-green); padding: 12px; font-size: 12px; overflow-y: auto; border-radius: 6px; border: 1px solid var(--panel-border); }
+        .bottom-right-grid { display: grid; grid-template-columns: 1fr 1.5fr; gap: 20px; }
         
-        .log-select {
-            background-color: rgba(0,0,0,0.5);
-            color: #e2e8f0;
-            border: 1px solid var(--panel-border);
-            padding: 5px 8px;
-            border-radius: 4px;
-            font-size: 11px;
-            cursor: pointer;
-            outline: none;
-        }
-
-        /* Flex row for bottom right elements */
-        .bottom-right-grid {
-            display: grid;
-            grid-template-columns: 1fr 1.5fr;
-            gap: 20px;
-        }
-        
-        @media (max-width: 1024px) {
-            .grid-container, .bottom-right-grid { grid-template-columns: 1fr; }
-        }
+        @media (max-width: 1024px) { .grid-container, .bottom-right-grid { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
 
     <div class="top-bar">
         <div class="system-status">
-            <div class="status-dot"></div>
-            <span>SYSTEM ONLINE</span>
+            <div class="status-dot" id="conn-dot"></div>
+            <span id="conn-text">CONNECTING TO CLOUD...</span>
         </div>
-        
         <h1>Thermal & Actuation SCADA</h1>
-        
         <div class="clock" id="live-clock">00:00:00 AM</div>
     </div>
 
     <div class="grid-container">
         
-        <!-- LEFT COLUMN: CONTROLS -->
         <div class="left-col">
-            
             <div class="panel">
-                <div class="panel-title">Furnace Logic (Heaters 1-3)</div>
+                <div class="panel-title">Furnace Logic</div>
+                
                 <div class="control-group furnace-group">
                     <div class="control-header">
                         <span class="zone-title">Furnace Z1 (Bottom)</span>
-                        <div class="header-right">
-                            <div class="live-temp-display"><span id="t-1">24.0</span> °C</div>
-                            <div class="status-indicator" id="status-1"></div>
-                        </div>
+                        <div class="header-right"><div class="live-temp-display"><span id="t-1">--.-</span> °C</div></div>
                     </div>
-                    <label>Setpoint: <span class="clickable-val" id="setpoint-val-1" onclick="makeEditable('setpoint-val-1', 'slider-1')">0</span> °C</label>
+                    <label>Setpoint: <span id="setpoint-val-1">0</span> °C</label>
                     <input type="range" id="slider-1" min="0" max="600" value="0" oninput="updateSetpoint(1, 'Furnace Z1', this.value)">
                 </div>
                 
                 <div class="control-group furnace-group">
                     <div class="control-header">
                         <span class="zone-title">Furnace Z2 (Middle)</span>
-                        <div class="header-right">
-                            <div class="live-temp-display"><span id="t-2">24.1</span> °C</div>
-                            <div class="status-indicator" id="status-2"></div>
-                        </div>
+                        <div class="header-right"><div class="live-temp-display"><span id="t-2">--.-</span> °C</div></div>
                     </div>
-                    <label>Setpoint: <span class="clickable-val" id="setpoint-val-2" onclick="makeEditable('setpoint-val-2', 'slider-2')">0</span> °C</label>
+                    <label>Setpoint: <span id="setpoint-val-2">0</span> °C</label>
                     <input type="range" id="slider-2" min="0" max="600" value="0" oninput="updateSetpoint(2, 'Furnace Z2', this.value)">
                 </div>
                 
                 <div class="control-group furnace-group">
                     <div class="control-header">
                         <span class="zone-title">Furnace Z3 (Top)</span>
-                        <div class="header-right">
-                            <div class="live-temp-display"><span id="t-3">23.9</span> °C</div>
-                            <div class="status-indicator" id="status-3"></div>
-                        </div>
+                        <div class="header-right"><div class="live-temp-display"><span id="t-3">--.-</span> °C</div></div>
                     </div>
-                    <label>Setpoint: <span class="clickable-val" id="setpoint-val-3" onclick="makeEditable('setpoint-val-3', 'slider-3')">0</span> °C</label>
+                    <label>Setpoint: <span id="setpoint-val-3">0</span> °C</label>
                     <input type="range" id="slider-3" min="0" max="600" value="0" oninput="updateSetpoint(3, 'Furnace Z3', this.value)">
                 </div>
             </div>
@@ -414,383 +131,160 @@
                 <div class="panel-title">Fluid Heating Stages</div>
                 <div class="control-group preheater-group">
                     <div class="control-header">
-                        <span class="zone-title">Pre-Heater (Heater 4)</span>
-                        <div class="header-right">
-                            <div class="live-temp-display"><span id="t-4">24.2</span> °C</div>
-                            <div class="status-indicator" id="status-4"></div>
-                        </div>
+                        <span class="zone-title">Pre-Heater</span>
+                        <div class="header-right"><div class="live-temp-display"><span id="t-4">--.-</span> °C</div></div>
                     </div>
-                    <label>Setpoint: <span class="clickable-val" id="setpoint-val-4" onclick="makeEditable('setpoint-val-4', 'slider-4')">0</span> °C</label>
+                    <label>Setpoint: <span id="setpoint-val-4">0</span> °C</label>
                     <input type="range" id="slider-4" min="0" max="300" value="0" oninput="updateSetpoint(4, 'Pre-Heater', this.value)">
                 </div>
-                
                 <div class="control-group evaporator-group">
                     <div class="control-header">
-                        <span class="zone-title">Evaporator (Heater 5)</span>
-                        <div class="header-right">
-                            <div class="live-temp-display"><span id="t-5">24.0</span> °C</div>
-                            <div class="status-indicator" id="status-5"></div>
-                        </div>
+                        <span class="zone-title">Evaporator</span>
+                        <div class="header-right"><div class="live-temp-display"><span id="t-5">--.-</span> °C</div></div>
                     </div>
-                    <label>Setpoint: <span class="clickable-val" id="setpoint-val-5" onclick="makeEditable('setpoint-val-5', 'slider-5')">0</span> °C</label>
+                    <label>Setpoint: <span id="setpoint-val-5">0</span> °C</label>
                     <input type="range" id="slider-5" min="0" max="400" value="0" oninput="updateSetpoint(5, 'Evaporator', this.value)">
                 </div>
             </div>
             
             <div class="panel">
-                <div class="panel-title">Fluid Delivery Actuation</div>
-                
+                <div class="panel-title">Fluid Delivery</div>
                 <div class="control-group motor-group">
-                    <div class="control-header">
-                        <span class="zone-title">Main Pump Flow Rate</span>
-                    </div>
-                    <label>Target Rate: <span class="clickable-val" id="flow-val" onclick="makeEditable('flow-val', 'flow-slider')">0.0</span> ml/min</label>
+                    <div class="control-header"><span class="zone-title">Main Pump Flow Rate</span></div>
+                    <label>Target Rate: <span id="flow-val">0.0</span> ml/min</label>
                     <input type="range" id="flow-slider" min="0" max="15" step="0.1" value="0" oninput="updateFlow(this.value)">
                 </div>
-
                 <div class="control-group motor-group" style="border-left-color: var(--accent-blue);">
-                    <div class="control-header">
-                        <span class="zone-title">BPR Regulator Control</span>
-                    </div>
-                    <label>Target Pressure: <span class="clickable-val" id="bpt-val" onclick="makeEditable('bpt-val', 'bpt-slider')">0.0</span> bar</label>
+                    <div class="control-header"><span class="zone-title">BPR Regulator Control</span></div>
+                    <label>Target Pressure: <span id="bpt-val">0.0</span> bar</label>
                     <input type="range" id="bpt-slider" min="0" max="15" step="0.1" value="0" oninput="updateBPT(this.value)">
                 </div>
-                
             </div>
         </div>
 
-        <!-- RIGHT COLUMN: TELEMETRY & OUTPUT -->
         <div class="right-col">
-            
-            <!-- LIVE TELEMETRY CHART -->
             <div class="panel">
                 <div class="panel-title">Control Zone Telemetry (Live)</div>
-                <div class="chart-container">
-                    <canvas id="liveChart"></canvas>
-                </div>
-            </div>
-
-            <!-- OBSERVATION SENSORS -->
-            <div class="panel">
-                <div class="panel-title">Observation Array (Sensors 6-10)</div>
-                <div class="telemetry-grid obs-grid">
-                    <div class="temp-card obs-card"><div class="sensor-name">Obs Z6</div><div class="temp-value" id="t-6">24.5</div><div class="unit">°C</div></div>
-                    <div class="temp-card obs-card"><div class="sensor-name">Obs Z7</div><div class="temp-value" id="t-7">24.3</div><div class="unit">°C</div></div>
-                    <div class="temp-card obs-card"><div class="sensor-name">Obs Z8</div><div class="temp-value" id="t-8">23.8</div><div class="unit">°C</div></div>
-                    <div class="temp-card obs-card"><div class="sensor-name">Obs Z9</div><div class="temp-value" id="t-9">24.1</div><div class="unit">°C</div></div>
-                    <div class="temp-card obs-card"><div class="sensor-name">Obs Z10</div><div class="temp-value" id="t-10">24.0</div><div class="unit">°C</div></div>
-                </div>
+                <div class="chart-container"><canvas id="liveChart"></canvas></div>
             </div>
             
-            <!-- PRESSURE SENSORS -->
             <div class="panel">
                 <div class="panel-title">Pressure Telemetry</div>
                 <div class="telemetry-grid obs-grid" style="justify-content: flex-start; gap: 25px;">
-                    <div class="temp-card obs-card" style="border-color: #f59e0b;">
-                        <div class="sensor-name">Sys Press 1</div>
-                        <div class="temp-value" id="p-1">1.01</div>
-                        <div class="unit">bar</div>
-                    </div>
-                    <div class="temp-card obs-card" style="border-color: #f59e0b;">
-                        <div class="sensor-name">Sys Press 2</div>
-                        <div class="temp-value" id="p-2">1.05</div>
-                        <div class="unit">bar</div>
-                    </div>
+                    <div class="temp-card obs-card" style="border-color: #f59e0b;"><div class="sensor-name">Sys Press 1</div><div class="temp-value" id="p-1">-.--</div><div class="unit">bar</div></div>
+                    <div class="temp-card obs-card" style="border-color: #f59e0b;"><div class="sensor-name">Sys Press 2</div><div class="temp-value" id="p-2">-.--</div><div class="unit">bar</div></div>
                 </div>
             </div>
             
             <div class="bottom-right-grid">
-                <!-- GAS OUTPUT -->
                 <div class="gas-widget">
                     <div class="panel-title" style="border:none; justify-content:center; margin-bottom: 5px;">Process Gas</div>
                     <div class="gas-value"><span id="gas-out">0.0</span></div>
                     <div class="gas-unit">ml/min</div>
                 </div>
-
-                <!-- CONSOLE & EXPORT -->
                 <div class="panel" style="margin-bottom: 0;">
-                    <div class="panel-title">
-                        <span>System Log</span>
-                        <div style="display: flex; gap: 8px; align-items: center;">
-                            <select id="log-resolution" class="log-select">
-                                <option value="1">1 Sec</option>
-                                <option value="20">20 Sec</option>
-                                <option value="60">1 Min</option>
-                                <option value="300">5 Min</option>
-                            </select>
-                            <button class="download-btn" onclick="downloadCSV()">Export CSV</button>
-                        </div>
-                    </div>
-                    <div id="console">
-                        > System Boot Sequence Initiated...<br>
-                        > UI Assets & Chart.js Loaded.<br>
-                        > MAX6675 Array: 10 Nodes Online.<br>
-                        > Awaiting operator setpoints...<br>
-                    </div>
+                    <div class="panel-title">System Log</div>
+                    <div id="console">> System Boot Sequence Initiated...<br>> Awaiting Cloud Connection...<br></div>
                 </div>
             </div>
-
         </div>
     </div>
 
     <script>
-        let currentPumpFlow = 0;
-        let currentBPT = 0;
-        let sensorLogs = []; 
+        const topicPrefix = "campus_scada_77X/"; 
 
-        // --- CHART.JS CONFIGURATION ---
+        // Chart.js Setup
         const ctx = document.getElementById('liveChart').getContext('2d');
         const maxDataPoints = 60; 
-        
         const chart = new Chart(ctx, {
             type: 'line',
             data: {
                 labels: Array(maxDataPoints).fill(''),
                 datasets: [
-                    { label: 'Furnace Z1', borderColor: '#ef4444', backgroundColor: 'rgba(239, 68, 68, 0.1)', data: Array(maxDataPoints).fill(24.0), borderWidth: 2, pointRadius: 0, tension: 0.3, fill: true },
-                    { label: 'Furnace Z2', borderColor: '#f87171', backgroundColor: 'transparent', data: Array(maxDataPoints).fill(24.1), borderWidth: 2, pointRadius: 0, tension: 0.3 },
-                    { label: 'Furnace Z3', borderColor: '#fca5a5', backgroundColor: 'transparent', data: Array(maxDataPoints).fill(23.9), borderWidth: 2, pointRadius: 0, tension: 0.3 },
-                    { label: 'Pre-Heater', borderColor: '#f59e0b', backgroundColor: 'transparent', data: Array(maxDataPoints).fill(24.2), borderWidth: 2, pointRadius: 0, tension: 0.3 },
-                    { label: 'Evaporator', borderColor: '#3b82f6', backgroundColor: 'transparent', data: Array(maxDataPoints).fill(24.0), borderWidth: 2, pointRadius: 0, tension: 0.3 }
+                    { label: 'Furnace Z1', borderColor: '#ef4444', backgroundColor: 'transparent', data: Array(maxDataPoints).fill(0), borderWidth: 2, pointRadius: 0, tension: 0.3 },
+                    { label: 'Furnace Z2', borderColor: '#f87171', backgroundColor: 'transparent', data: Array(maxDataPoints).fill(0), borderWidth: 2, pointRadius: 0, tension: 0.3 },
+                    { label: 'Furnace Z3', borderColor: '#fca5a5', backgroundColor: 'transparent', data: Array(maxDataPoints).fill(0), borderWidth: 2, pointRadius: 0, tension: 0.3 },
+                    { label: 'Pre-Heater', borderColor: '#f59e0b', backgroundColor: 'transparent', data: Array(maxDataPoints).fill(0), borderWidth: 2, pointRadius: 0, tension: 0.3 },
+                    { label: 'Evaporator', borderColor: '#3b82f6', backgroundColor: 'transparent', data: Array(maxDataPoints).fill(0), borderWidth: 2, pointRadius: 0, tension: 0.3 }
                 ]
             },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                animation: false, 
-                scales: {
-                    x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { display: false } },
-                    y: { 
-                        grid: { color: 'rgba(255,255,255,0.05)' },
-                        ticks: { color: '#94a3b8', font: { family: 'Roboto Mono' } },
-                        suggestedMin: 20, suggestedMax: 100
-                    }
-                },
-                plugins: {
-                    legend: { labels: { color: '#e2e8f0', boxWidth: 12, font: { family: 'Inter', size: 11 } } },
-                    tooltip: { mode: 'index', intersect: false }
-                }
-            }
+            options: { responsive: true, maintainAspectRatio: false, animation: false, scales: { x: { display: false }, y: { ticks: { color: '#94a3b8' } } }, plugins: { legend: { labels: { color: '#e2e8f0' } } } }
         });
 
-        // --- CONTROL FUNCTIONS ---
-        function updateSetpoint(zone, name, value) {
-            document.getElementById('setpoint-val-' + zone).innerText = value;
-            logToConsole(`Command sent: ${name} target changed to ${value}°C`);
-            evaluateSSR(zone);
-        }
-
-        function updateFlow(value) {
-            currentPumpFlow = parseFloat(value);
-            document.getElementById('flow-val').innerText = currentPumpFlow.toFixed(1);
-            logToConsole(`Command sent: Main Pump flow adjusted to ${currentPumpFlow.toFixed(1)} ml/min`);
-        }
-
-        function updateBPT(value) {
-            currentBPT = parseFloat(value);
-            document.getElementById('bpt-val').innerText = currentBPT.toFixed(1);
-            logToConsole(`Command sent: BPT adjusted to ${currentBPT.toFixed(1)} bar`);
-        }
-
-        // --- KEYBOARD INPUT LOGIC ---
-        function makeEditable(spanId, sliderId) {
-            const span = document.getElementById(spanId);
-            const currentValue = span.innerText;
-            const input = document.createElement('input');
-            input.type = 'number';
-            input.className = 'editable-input';
-            input.value = currentValue;
-            
-            // Allow decimals if step is 0.1
-            const slider = document.getElementById(sliderId);
-            if (slider.step && slider.step.includes('.')) {
-                input.step = slider.step;
-            }
-
-            // Flag to prevent 'onblur' from overriding 'Enter'
-            let isSubmitted = false; 
-
-            span.replaceWith(input);
-            input.focus();
-            input.select();
-
-            // Handle pressing Enter
-            input.onkeydown = function(e) {
-                if (e.key === 'Enter') {
-                    isSubmitted = true; // Tell onblur to do nothing!
-                    let newValue = input.value;
-                    
-                    // Clamp to slider min/max
-                    const min = parseFloat(slider.min);
-                    const max = parseFloat(slider.max);
-                    if(newValue < min) newValue = min;
-                    if(newValue > max) newValue = max;
-
-                    const newSpan = document.createElement('span');
-                    newSpan.id = spanId;
-                    newSpan.className = span.className; // Preserve 'clickable-val'
-                    newSpan.innerText = newValue;
-                    newSpan.onclick = () => makeEditable(spanId, sliderId);
-                    
-                    input.replaceWith(newSpan);
-                    
-                    // Update slider visually and trigger logic
-                    slider.value = newValue;
-                    
-                    if (typeof slider.oninput === 'function') {
-                        slider.oninput.call(slider); 
-                    } else {
-                        slider.dispatchEvent(new Event('input', { bubbles: true }));
-                    }
-                }
-            };
-
-            // Revert back if user clicks away without pressing enter
-            input.onblur = function() {
-                if (isSubmitted) return; // Exit immediately if Enter was already pressed
-
-                const newSpan = document.createElement('span');
-                newSpan.id = spanId;
-                newSpan.className = span.className;
-                newSpan.innerText = currentValue;
-                newSpan.onclick = () => makeEditable(spanId, sliderId);
-                input.replaceWith(newSpan);
-            };
-        }
-
-        function evaluateSSR(zone) {
-            let currentTemp = parseFloat(document.getElementById('t-' + zone).innerText);
-            let setpoint = parseFloat(document.getElementById('setpoint-val-' + zone).innerText);
-            let indicator = document.getElementById('status-' + zone);
-            
-            if (setpoint > currentTemp) {
-                indicator.classList.add('active');
-            } else {
-                indicator.classList.remove('active');
-            }
-        }
-
-        function logToConsole(message) {
+        // Clock & Console
+        setInterval(() => { document.getElementById('live-clock').innerText = new Date().toLocaleTimeString(); }, 1000);
+        function logToConsole(msg) { 
             const consoleDiv = document.getElementById('console');
-            const time = new Date().toLocaleTimeString();
-            consoleDiv.innerHTML += `> [${time}] ${message}<br>`;
+            consoleDiv.innerHTML += `> [${new Date().toLocaleTimeString()}] ${msg}<br>`;
             consoleDiv.scrollTop = consoleDiv.scrollHeight;
         }
 
-        // --- CSV EXPORT ---
-        function downloadCSV() {
-            if (sensorLogs.length === 0) {
-                logToConsole("Error: No data logged yet.");
-                return;
-            }
-            let resolution = parseInt(document.getElementById('log-resolution').value);
-            // Updated headers to include BPT
-            let csvHeader = "Time,System Status,SP Furnace Z1,SP Furnace Z2,SP Furnace Z3,SP Pre-Heater,SP Evaporator,Furnace Z1,Furnace Z2,Furnace Z3,Pre-Heater,Evaporator,Obs Z6,Obs Z7,Obs Z8,Obs Z9,Obs Z10,Pressure 1 (bar),Pressure 2 (bar),Pump Flow,BPT (bar),Gas Output\n";
-            let filteredLogs = sensorLogs.filter((row, index) => index % resolution === 0);
-            let csvContent = csvHeader + filteredLogs.map(row => row.join(",")).join("\n");
+        // MQTT Connection
+        const client = mqtt.connect('wss://broker.hivemq.com:8000/mqtt');
 
-            let blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            let link = document.createElement("a");
-            link.setAttribute("href", URL.createObjectURL(blob));
-            link.setAttribute("download", `SCADA_Log_${resolution}s_res.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            logToConsole(`Exported ${filteredLogs.length} rows at ${resolution}s resolution.`);
+        client.on('connect', () => {
+            logToConsole("Connected to Cloud MQTT Broker.");
+            document.getElementById('conn-text').innerText = "SYSTEM ONLINE (SYNCED)";
+            document.getElementById('conn-dot').style.backgroundColor = "#10b981";
+            document.getElementById('conn-dot').style.boxShadow = "0 0 10px #10b981";
+            
+            client.subscribe(`${topicPrefix}telemetry/#`);
+            client.subscribe(`${topicPrefix}setpoints/#`);
+        });
+
+        // Handle Incoming Data
+        client.on('message', (topic, message) => {
+            const payload = message.toString();
+            const subTopic = topic.replace(topicPrefix, "");
+
+            // Sync Sliders from Network (Retained Messages)
+            if (subTopic.startsWith("setpoints/")) {
+                const id = subTopic.split("/")[1];
+                if (id.startsWith("zone")) {
+                    const z = id.replace("zone", "");
+                    document.getElementById(`setpoint-val-${z}`).innerText = payload;
+                    document.getElementById(`slider-${z}`).value = payload;
+                } else if (id === "flow") {
+                    document.getElementById('flow-val').innerText = payload;
+                    document.getElementById('flow-slider').value = payload;
+                } else if (id === "bpt") {
+                    document.getElementById('bpt-val').innerText = payload;
+                    document.getElementById('bpt-slider').value = payload;
+                }
+            }
+
+            // Live Telemetry from ESP32
+            if (subTopic.startsWith("telemetry/temp/")) {
+                const z = parseInt(subTopic.split("/")[2]);
+                document.getElementById(`t-${z}`).innerText = parseFloat(payload).toFixed(1);
+                
+                if (z >= 1 && z <= 5) {
+                    chart.data.datasets[z-1].data.push(parseFloat(payload));
+                    chart.data.datasets[z-1].data.shift();
+                    chart.update();
+                }
+            }
+            if (subTopic === "telemetry/press/1") document.getElementById('p-1').innerText = parseFloat(payload).toFixed(2);
+            if (subTopic === "telemetry/press/2") document.getElementById('p-2').innerText = parseFloat(payload).toFixed(2);
+            if (subTopic === "telemetry/gas") document.getElementById('gas-out').innerText = parseFloat(payload).toFixed(1);
+        });
+
+        // Publish Outgoing Commands
+        function updateSetpoint(zone, name, value) {
+            document.getElementById(`setpoint-val-${zone}`).innerText = value;
+            client.publish(`${topicPrefix}setpoints/zone${zone}`, value.toString(), { retain: true });
+            logToConsole(`Set ${name} to ${value}°C`);
         }
 
-        // --- DATA SIMULATION LOOP (1 Hz) ---
-        setInterval(() => {
-            let currentTime = new Date().toLocaleTimeString();
-            let systemStatus = "ONLINE"; 
-            
-            // Update Top Bar Clock
-            document.getElementById('live-clock').innerText = currentTime;
+        function updateFlow(value) {
+            document.getElementById('flow-val').innerText = parseFloat(value).toFixed(1);
+            client.publish(`${topicPrefix}setpoints/flow`, value.toString(), { retain: true });
+        }
 
-            // Grab current setpoints
-            let sp1 = document.getElementById('setpoint-val-1').innerText;
-            let sp2 = document.getElementById('setpoint-val-2').innerText;
-            let sp3 = document.getElementById('setpoint-val-3').innerText;
-            let sp4 = document.getElementById('setpoint-val-4').innerText;
-            let sp5 = document.getElementById('setpoint-val-5').innerText;
-
-            // Start building the data row matching the CSV header
-            let currentDataRow = [currentTime, systemStatus, sp1, sp2, sp3, sp4, sp5];
-            let newChartData = [];
-
-            // Update Temperatures
-            for(let i=1; i<=10; i++) {
-                let tempElement = document.getElementById('t-' + i);
-                let current = parseFloat(tempElement.innerText);
-                
-                let isHeating = false;
-                if (i <= 5) {
-                    let setpoint = parseFloat(document.getElementById('setpoint-val-' + i).innerText);
-                    if (setpoint > current) isHeating = true;
-                }
-
-                let fluctuation = 0;
-                if (isHeating) {
-                    fluctuation = (Math.random() * 0.8) + 0.2; 
-                } else {
-                    if (current > 24.5) {
-                        fluctuation = (Math.random() * 0.4) - 0.5; 
-                    } else {
-                        fluctuation = (Math.random() - 0.5) * 0.3; 
-                    }
-                }
-                
-                let newValue = (current + fluctuation).toFixed(1);
-                tempElement.innerText = newValue;
-                currentDataRow.push(newValue);
-                
-                if (i <= 5) {
-                    evaluateSSR(i);
-                    newChartData.push(parseFloat(newValue)); // Save for chart
-                }
-            }
-
-            // Update Pressures (Simulated base pressure + spike from pump flow + BPT resistance)
-            let baseP1 = 1.01 + (Math.random() * 0.05);
-            let baseP2 = 1.05 + (Math.random() * 0.06);
-            let p1 = (baseP1 + (currentPumpFlow * 0.15) + currentBPT).toFixed(2);
-            let p2 = (baseP2 + (currentPumpFlow * 0.12) + currentBPT).toFixed(2);
-            
-            document.getElementById('p-1').innerText = p1;
-            document.getElementById('p-2').innerText = p2;
-            
-            currentDataRow.push(p1);
-            currentDataRow.push(p2);
-
-            // Update Gas Output
-            let baseGasOutput = currentPumpFlow * 42.5; 
-            let finalGasStr = "0.0";
-            if (baseGasOutput > 0) {
-                let noise = (Math.random() - 0.5) * 5;
-                finalGasStr = Math.max(0, baseGasOutput + noise).toFixed(1);
-            }
-            document.getElementById('gas-out').innerText = finalGasStr;
-            
-            // Push final variables to the row
-            currentDataRow.push(currentPumpFlow.toFixed(1));
-            currentDataRow.push(currentBPT.toFixed(1)); // Log BPT
-            currentDataRow.push(finalGasStr);
-
-            // Log Data to array
-            sensorLogs.push(currentDataRow);
-
-            // Update Chart
-            chart.data.labels.push(''); // Add tick
-            chart.data.labels.shift();  // Remove oldest tick
-            
-            for(let i=0; i<5; i++) {
-                chart.data.datasets[i].data.push(newChartData[i]);
-                chart.data.datasets[i].data.shift();
-            }
-            chart.update();
-
-        }, 1000); 
-
+        function updateBPT(value) {
+            document.getElementById('bpt-val').innerText = parseFloat(value).toFixed(1);
+            client.publish(`${topicPrefix}setpoints/bpt`, value.toString(), { retain: true });
+        }
     </script>
 </body>
 </html>
