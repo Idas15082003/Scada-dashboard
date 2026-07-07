@@ -544,6 +544,7 @@
         const MQTT_PASSWORD   = 'Indr@nil2003';
         const TOPIC_TELEMETRY = 'scada/telemetry';
         const TOPIC_COMMANDS  = 'scada/commands';
+        const TOPIC_STATUS = 'scada/status';
 
         let currentPumpFlow = 0;
         let currentBPT = 0;
@@ -559,11 +560,10 @@
         });
 
         mqttClient.on('connect', () => {
-            mqttConnected = true;
-            document.getElementById('status-text').innerText = 'SYSTEM ONLINE';
-            document.getElementById('status-dot').style.background = 'var(--motor-green)';
-            mqttClient.subscribe(TOPIC_TELEMETRY);
-            logToConsole('Connected to MQTT broker.');
+        mqttConnected = true;
+        mqttClient.subscribe(TOPIC_TELEMETRY);
+        mqttClient.subscribe(TOPIC_STATUS);   // <-- add this line
+        logToConsole('Connected to MQTT broker.');
         });
 
         mqttClient.on('reconnect', () => logToConsole('Reconnecting to MQTT broker...'));
@@ -577,14 +577,18 @@
         mqttClient.on('error', (err) => logToConsole('MQTT error: ' + err.message));
 
         mqttClient.on('message', (topic, message) => {
-            if (topic === TOPIC_TELEMETRY) {
-                try {
-                    applyTelemetry(JSON.parse(message.toString()));
-                } catch (e) {
-                    logToConsole('Bad telemetry payload: ' + e.message);
-                }
-            }
-        });
+    if (topic === TOPIC_TELEMETRY) {
+        try {
+            applyTelemetry(JSON.parse(message.toString()));
+        } catch (e) {
+            logToConsole('Bad telemetry payload: ' + e.message);
+        }
+    } else if (topic === TOPIC_STATUS) {
+        const isOnline = message.toString() === 'online';
+        document.getElementById('status-text').innerText = isOnline ? 'SYSTEM ONLINE' : 'SYSTEM OFFLINE';
+        document.getElementById('status-dot').style.background = isOnline ? 'var(--motor-green)' : '#64748b';
+    }
+});
 
         function publishCommand(target, value) {
             if (!mqttConnected) {
